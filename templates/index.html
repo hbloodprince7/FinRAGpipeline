@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Financial Document RAG — GenAI</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --card-bg: #ffffff;
+      --primary: #4f46e5;
+      --primary-dark: #4338ca;
+      --border: #e5e7eb;
+      --muted: #6b7280;
+      --success: #16a34a;
+      --error: #dc2626;
+      --radius: 10px;
+      --shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      padding: 20px;
+      color: #111827;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    header .logo {
+      background: var(--primary);
+      color: white;
+      font-size: 20px;
+      font-weight: bold;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+    }
+    header h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+    header .lead {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .upload-card {
+      display: flex;
+      gap: 20px;
+    }
+
+    .panel {
+      flex: 1;
+      background: var(--card-bg);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .uploader label {
+      font-weight: 600;
+    }
+
+    .file-input {
+      margin-top: 6px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      border: none;
+      cursor: pointer;
+      background: var(--primary);
+      color: white;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: var(--primary-dark); }
+
+    .btn.ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: #111827;
+    }
+    .btn.ghost:hover { background: #f3f4f6; }
+
+    .dropzone {
+      margin-top: 12px;
+      padding: 16px;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      text-align: center;
+      color: var(--muted);
+      transition: all 0.2s;
+    }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eef2ff;
+      color: var(--primary-dark);
+    }
+
+    .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .result-panel .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .result-panel .actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .output {
+      flex: 1;
+      background: #1e293b;
+      color: white;
+      padding: 10px;
+      border-radius: var(--radius);
+      font-size: 0.85rem;
+      overflow-x: auto;
+      white-space: pre;
+      font-family: monospace;
+    }
+
+    .entities {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .entity-card {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+    }
+    .entity-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .entity-value {
+      font-size: 0.9rem;
+      word-break: break-word;
+    }
+
+    /* JSON syntax highlight */
+    .string { color: #10b981; }
+    .number { color: #f59e0b; }
+    .bool { color: #3b82f6; }
+    .null { color: #9ca3af; }
+    .key { color: #f87171; }
+
+    /* Spinner */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    footer {
+      margin-top: 30px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">F</div>
+      <div>
+        <h1>Financial Document RAG</h1>
+        <p class="lead">Upload a .txt, .pdf or .docx and get extracted financial entities + summary from Gemini</p>
+      </div>
+    </header>
+
+    <div class="upload-card">
+      <!-- left: upload -->
+      <div class="panel">
+        <div class="uploader">
+          <label>Choose file</label>
+          <div class="file-input">
+            <label class="btn" id="chooseBtn">Browse</label>
+            <button class="btn ghost" id="clearBtn">Clear</button>
+            <small class="meta" id="fileName">No file chosen</small>
+          </div>
+
+          <input id="fileInput" type="file" accept=".txt,.pdf,.docx" style="display:none" />
+          <div id="dropzone" class="dropzone">Or drag & drop your file here</div>
+          <div class="meta">Max size: 10MB. Processing time depends on file size and model.</div>
+
+          <div style="margin-top:14px; display:flex; gap:8px;">
+            <button class="btn" id="uploadBtn">Upload & Process</button>
+            <div style="flex:1"></div>
+            <div id="statusArea"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- right: results -->
+      <div class="panel result-panel">
+        <div class="controls">
+          <div>
+            <strong>Response</strong>
+            <small class="meta" id="responseMeta">No response yet</small>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" id="copyBtn">Copy</button>
+            <button class="btn ghost" id="downloadBtn">Download</button>
+          </div>
+        </div>
+
+        <div id="output" class="output">
+          <div style="color:#9ca3af">Upload a document to see extracted entities and summary here.</div>
+        </div>
+
+        <div id="entityCards" class="entities" style="margin-top:12px;"></div>
+      </div>
+    </div>
+
+    <footer>Built with Gemini embeddings, Qdrant, and FastAPI</footer>
+  </div>
+
+<script>
+  const fileInput = document.getElementById("fileInput");
+  const chooseBtn = document.getElementById("chooseBtn");
+  const uploadBtn = document.getElementById("uploadBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const dropzone = document.getElementById("dropzone");
+  const fileNameEl = document.getElementById("fileName");
+  const statusArea = document.getElementById("statusArea");
+  const output = document.getElementById("output");
+  const responseMeta = document.getElementById("responseMeta");
+  const copyBtn = document.getElementById("copyBtn");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const entityCards = document.getElementById("entityCards");
+  let lastResult = null;
+
+  chooseBtn.onclick = () => fileInput.click();
+  clearBtn.onclick = () => {
+    fileInput.value = "";
+    fileNameEl.textContent = "No file chosen";
+  };
+  fileInput.onchange = (e) => fileNameEl.textContent = e.target.files.length ? e.target.files[0].name : "No file chosen";
+
+  // Drag & drop
+  ["dragenter","dragover"].forEach(ev=>{
+    dropzone.addEventListener(ev, (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      dropzone.classList.add("dragover");
+    });
+  });
+  ["dragleave","drop"].forEach(ev=>{
+    dropzone.addEventListener(ev, (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      dropzone.classList.remove("dragover");
+    });
+  });
+  dropzone.addEventListener("drop", (e)=>{
+    if(e.dataTransfer?.files?.length){
+      fileInput.files = e.dataTransfer.files;
+      fileNameEl.textContent = e.dataTransfer.files[0].name;
+    }
+  });
+
+  function syntaxHighlight(json) {
+    if (typeof json !== 'string') json = JSON.stringify(json, null, 2);
+    json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(\.\d+)?([eE][+\-]?\d+)?)/g, function (match) {
+      let cls = 'number';
+      if (/^"/.test(match)) cls = /:$/.test(match) ? 'key' : 'string';
+      else if (/true|false/.test(match)) cls = 'bool';
+      else if (/null/.test(match)) cls = 'null';
+      return `<span class="${cls}">${match}</span>`;
+    });
+  }
+
+  function showSpinner() { statusArea.innerHTML = '<div class="spinner"></div>'; }
+  function hideSpinner() { statusArea.innerHTML = ''; }
+
+  copyBtn.onclick = () => {
+    if (!lastResult) return;
+    navigator.clipboard.writeText(typeof lastResult === 'string' ? lastResult : JSON.stringify(lastResult, null, 2));
+    copyBtn.textContent = "Copied ✓";
+    setTimeout(()=> copyBtn.textContent = "Copy", 1500);
+  };
+
+  downloadBtn.onclick = () => {
+    if (!lastResult) return;
+    const blob = new Blob([typeof lastResult === 'string' ? lastResult : JSON.stringify(lastResult, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'rag_result.json'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  uploadBtn.onclick = upload;
+
+  async function upload() {
+    if (!fileInput.files.length) { alert("Please choose a file."); return; }
+    const f = fileInput.files[0];
+    const fd = new FormData(); fd.append("file", f);
+
+    showSpinner();
+    responseMeta.textContent = "Processing…";
+    output.innerHTML = "";
+    entityCards.innerHTML = "";
+
+    try {
+      const res = await fetch("/upload", { method: "POST", body: fd });
+      if (!res.ok) throw new Error(`Error ${res.status}`);
+      const data = await res.json();
+      let parsed = null;
+      try { parsed = typeof data.result === "string" ? JSON.parse(data.result) : data.result; } catch {}
+      lastResult = parsed ?? data.result;
+
+      if (parsed?.entities) {
+        renderEntities(parsed.entities, parsed.summary);
+        output.innerHTML = '<pre>' + syntaxHighlight(parsed) + '</pre>';
+        responseMeta.textContent = "Parsed JSON";
+      } else {
+        output.innerHTML = '<pre>' + syntaxHighlight(lastResult) + '</pre>';
+        responseMeta.textContent = "Raw text";
+      }
+    } catch (err) {
+      output.innerHTML = `<div style="color:red">Error: ${err.message}</div>`;
+      responseMeta.textContent = "Error";
+    } finally {
+      hideSpinner();
+    }
+  }
+
+  function renderEntities(entitiesObj, summary) {
+    entityCards.innerHTML = "";
+    for (const [k,v] of Object.entries(entitiesObj)) {
+      const el = document.createElement('div');
+      el.className = "entity-card";
+      el.innerHTML = `<div class="entity-label">${k}</div><div class="entity-value">${v}</div>`;
+      entityCards.appendChild(el);
+    }
+    if (summary) {
+      const s = document.createElement('div');
+      s.className = "entity-card";
+      s.style.gridColumn = "1 / -1";
+      s.innerHTML = `<div class="entity-label">Summary</div><div class="entity-value">${summary}</div>`;
+      entityCards.prepend(s);
+    }
+  }
+</script>
+</body>
+</html>
